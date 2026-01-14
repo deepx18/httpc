@@ -10,22 +10,9 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-// char[] recv_loop(int fd) {
-//     char req[8192];
-//     int len = 0;
-//     while (1) {
-//         int n = recv(fd, req + len, sizeof(req) - len - 1, 0);
-//         if (n <= 0) break;
-//         len += n;
-//         req[len] = '\0';
-//         if (strstr(req, "\r\n\r\n"))
-//             break; // end of HTTP headers
-//     }
-//     printf("req: %s\n", req);
-// }
-#define RED   "\x1b[31m"
-#define GREEN "\x1b[32m"
-#define RESET "\x1b[0m"
+// #define RED   "\x1b[31m"
+// #define GREEN "\x1b[32m"
+// #define RESET "\x1b[0m"
 
 int create_socket(void);
 struct sockaddr_in create_sockaddr_struct(void);
@@ -55,57 +42,17 @@ int main(int argc, char *argv[]) {
   char *path = get_request_file_path(buffer);
   send_response_data(clientSocketFd, path, false);
 
-
-  char *buffer1_ptr = recv_data(clientSocketFd);
-  char buffer1[strlen(buffer1_ptr) + 1];
-  strncpy(buffer1, buffer1_ptr, sizeof(buffer1) - 1);
-  buffer1[sizeof(buffer1) - 1] = '\0';
-
-  printf("%s1%s\n", RED, RESET);
-  char *path1 = get_request_file_path(buffer1);
-  printf("2\n");
-  send_response_data(clientSocketFd, path1, true);
-  printf("3\n");
-
-
   clean_fds(2, socketFD, clientSocketFd);
-  // size_t bytes = recv(clientSocketFd, buffer, sizeof(buffer) - 1, 0);
-  // buffer[bytes] = '\0';
-  // bytes = recv(clientSocketFd, buffer, sizeof(buffer), 0);
-  // printf("%s\n", buffer);
-
-  // printf("A marche !!\n");
-  // printf("%s", http_response);
-
-
-  // char bufferCSS[1024];
-
-  // size_t bytes = recv(clientSocketFd, bufferCSS, sizeof(bufferCSS) - 1, 0);
-  // bufferCSS[bytes] = '\0';
-  // printf("A marche !!\n");
-
-
-  // printf("%s", bufferCSS);
-
-  // // exit(69);
-  // FILE *fpCSS = fopen("style.css", "r");
-  // char http_dataCSS[1024];
-
-  // int fileLengthCSS =
-  //     fread(http_dataCSS, sizeof(char), sizeof(http_dataCSS) - 1, fpCSS);
-  // http_dataCSS[fileLengthCSS] = '\0';
-
-  // char http_responseCSS[2048] =
-  //     "HTTP/1.1 200 OK\r\nContent-Type: text/css\r\n\n\r";
-  // strcat(http_responseCSS, http_dataCSS);
-  // printf("%s", http_responseCSS);
-
-  // send(clientSocketFd, http_responseCSS, sizeof(http_responseCSS), 0);
-
-  // fclose(fpCSS);
-
   return 0;
 }
+
+// char *buffer1_ptr = recv_data(clientSocketFd);
+// char buffer1[strlen(buffer1_ptr) + 1];
+// strncpy(buffer1, buffer1_ptr, sizeof(buffer1) - 1);
+// buffer1[sizeof(buffer1) - 1] = '\0';
+
+// char *path1 = get_request_file_path(buffer1);
+// send_response_data(clientSocketFd, path1, true);
 
 int create_socket(void) {
     int sfd = socket(AF_INET, SOCK_STREAM, 0);
