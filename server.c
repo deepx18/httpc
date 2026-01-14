@@ -22,7 +22,7 @@ void listen_setup(int);
 int accept_cnx(int);
 char* recv_data(int);
 char* get_request_file_path(char*);
-void send_response_data(int, char*, bool);
+void send_response_data(int, bool);
 void clean_fds(int, ...);
 
 
@@ -33,15 +33,14 @@ int main(int argc, char *argv[]) {
   int bind_result = bind_socket_to_addr(socketFD, address);
   listen_setup(socketFD);
   int clientSocketFd = accept_cnx(socketFD);
+  send_response_data(clientSocketFd, false);
+  if (socketFD != -1) printf("hadxi machi à marche\n");
 
-  char *buffer_ptr = recv_data(clientSocketFd);
-  char buffer[strlen(buffer_ptr) + 1];
-  strncpy(buffer, buffer_ptr, sizeof(buffer) - 1);
-  buffer[sizeof(buffer) - 1] = '\0';
-
-  char *path = get_request_file_path(buffer);
-  send_response_data(clientSocketFd, path, false);
-
+  if (clientSocketFd != -1 && socketFD != -1) {
+      clientSocketFd = accept_cnx(socketFD);
+      send_response_data(clientSocketFd, true);
+      printf("hadxi à marche\n");
+  }
   clean_fds(2, socketFD, clientSocketFd);
   return 0;
 }
@@ -113,19 +112,19 @@ int accept_cnx(int sfd) {
 
 char* recv_data(int cfd) {
     char buffer[1024];
+    memset(buffer, '\0', 1024);
     size_t bytes = recv(cfd, buffer, sizeof(buffer) - 1, 0);
-    buffer[bytes] = '\0';
     char *bf = buffer;
 
     return bf;
 }
 
 char* get_request_file_path(char *buffer) {
-    printf("1\n");
+    // printf("1\n");
     char *path = malloc(sizeof(char) * 64);
-    printf("1\n");
+    // printf("1\n");
     char *f = buffer + 5;
-    printf("1\n");
+    // printf("1\n");
     int place;
 
     if (buffer[5] == ' ') {
@@ -134,21 +133,52 @@ char* get_request_file_path(char *buffer) {
         place = strchr(f, ' ') - buffer;
         strncpy(path, buffer + 5, place - 5);
     }
-    printf("1\n");
+    // printf("1\n");
 
     return path;
 }
 
-void send_response_data(int cfd, char *path, bool isCSS) {
+void send_response_data(int cfd, bool isCSS) {
     // printf("FD: %d\n", cfd);
     // printf("Path: %s\n", path);
     // printf("%d\n", isCSS);
 
+    char buffer[1024];
+    memset(buffer, '\0', 1024);
+    recv(cfd, buffer, sizeof(buffer) - 1, 0);
+
+    // char *buffer = recv_data(cfd);
+    // // memset(buffer, '\0', strlen(buffer) + 1);
+    // printf("%s\n", buffer);
+    // char *path = get_request_file_path(buffer);
+    // // memset(path, '\0', strlen(path) + 1);
+    // printf("%s\n", path);
+    // memset(buffer, '\0', strlen(buffer));
+    // char buffer[strlen(buffer_ptr) + 1];
+    // strncpy(buffer, buffer_ptr, sizeof(buffer) - 1);
+    // buffer[sizeof(buffer) - 1] = '\0';
+
+    char *path = malloc(sizeof(char) * 64);
+    // printf("1\n");
+    char *f = buffer + 5;
+    // printf("1\n");
+    int place;
+
+    if (buffer[5] == ' ') {
+        path = "index.html";
+    } else {
+        place = strchr(f, ' ') - buffer;
+        strncpy(path, buffer + 5, place - 5);
+    }
+
+    // strncpy(buffer, recv_data(cfd), strlen(buffer) - 1);
+    // strncpy(path, , strlen(path) - 1);
+    // memset(path, '\0', strlen(path));
     FILE *fp = fopen(path, "r");
     char http_data[1024];
-
     int fileLength = fread(http_data, sizeof(char), sizeof(http_data), fp);
     fclose(fp);
+    printf("222\n");
 
     http_data[fileLength] = '\0';
 
@@ -162,6 +192,7 @@ void send_response_data(int cfd, char *path, bool isCSS) {
         fprintf(stderr, "ERROR: Failed sending data back to client ...");
         exit(1);
     }
+
 
     return;
 }
