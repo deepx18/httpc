@@ -1,4 +1,6 @@
 #include <arpa/inet.h>
+#include <asm-generic/socket.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdarg.h>
 #include <bits/types/struct_iovec.h>
@@ -6,13 +8,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/types.h>
+#include <sys/epoll.h>
+#include <time.h>
 #include <unistd.h>
+
 
 // #define RED   "\x1b[31m"
 // #define GREEN "\x1b[32m"
 // #define RESET "\x1b[0m"
+#define PORT 8000
+#define MAX_EVENTS 128
+#define BUFFER_MAX 1024
 
 int create_socket(void);
 struct sockaddr_in create_sockaddr_struct(void);
@@ -32,26 +41,79 @@ int main(int argc, char *argv[]) {
   clear_port(socketFD);
   int bind_result = bind_socket_to_addr(socketFD, address);
   listen_setup(socketFD);
-  int clientSocketFd = accept_cnx(socketFD);
-  send_response_data(clientSocketFd, false);
-  if (socketFD != -1) printf("hadxi machi à marche\n");
 
-  if (clientSocketFd != -1 && socketFD != -1) {
-      clientSocketFd = accept_cnx(socketFD);
-      send_response_data(clientSocketFd, true);
-      printf("hadxi à marche\n");
+  printf("Server listening on port: %d\n", PORT);
+
+  fcntl(socketFD, F_SETFL, O_NONBLOCK);
+
+  int epfd = epoll_create1(0);
+
+  struct epoll_event main_ev;
+  main_ev.events = EPOLLIN;
+  main_ev.data.fd = socketFD;
+
+  epoll_ctl(epfd, EPOLL_CTL_ADD, socketFD, &main_ev);
+
+  struct epoll_event events[MAX_EVENTS];
+
+  for (;;) {
+      int n = epoll_wait(epfd, (struct epoll_event *)&events, MAX_EVENTS, -1);
+
+      for (int i = 0; i < n; i++) {
+          int fd = events[i].data.fd;
+
+          if (fd == socketFD) {
+
+              for (;;) {
+                  int client_fd = accept(socketFD, NULL, NULL);
+                  if (client_fd < 0)
+                      break;
+
+                  fcntl(client_fd, F_SETFL, O_NONBLOCK);
+
+                  main_ev.events = EPOLLIN;
+                  main_ev.data.fd = client_fd;
+                  epoll_ctl(epfd, EPOLL_CTL_ADD, client_fd, &main_ev);
+              }
+
+          } else {
+              char buff[BUFFER_MAX];
+              int bytes = read(fd, &buff, BUFFER_MAX);
+
+              if (bytes <= 0) {
+                  close(fd);
+                  epoll_ctl(epfd, EPOLL_CTL_DEL, fd, &main_ev);
+              } else {
+                  char res[] = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\n\r\nOk";
+                  res[sizeof(res)] = '\0';
+
+                  printf("%s\n", buff);
+                  int b = send(fd, res, sizeof(res), 0);
+                  printf("%d\n", b);
+              }
+
+              bzero(&buff, BUFFER_MAX);
+          }
+
+      }
   }
-  clean_fds(2, socketFD, clientSocketFd);
+
+
+    // int clientSocketFd = accept_cnx(socketFD);
+    // send_response_data(clientSocketFd, false);
+    // if (socketFD != -1) printf("hadxi machi à marche\n");
+
+    // if (clientSocketFd != -1 && socketFD != -1) {
+    //     clientSocketFd = accept_cnx(socketFD);
+    //     send_response_data(clientSocketFd, true);
+    //     printf("hadxi à marche\n");
+    // }
+
+    // clean_fds(2, socketFD, clientSocketFd);
+    close(socketFD);
+    close(epfd);
   return 0;
 }
-
-// char *buffer1_ptr = recv_data(clientSocketFd);
-// char buffer1[strlen(buffer1_ptr) + 1];
-// strncpy(buffer1, buffer1_ptr, sizeof(buffer1) - 1);
-// buffer1[sizeof(buffer1) - 1] = '\0';
-
-// char *path1 = get_request_file_path(buffer1);
-// send_response_data(clientSocketFd, path1, true);
 
 int create_socket(void) {
     int sfd = socket(AF_INET, SOCK_STREAM, 0);
@@ -65,7 +127,7 @@ int create_socket(void) {
 struct sockaddr_in create_sockaddr_struct() {
     return (struct sockaddr_in) {
         .sin_family = AF_INET,
-        .sin_port = htons(8001),
+        .sin_port = htons(PORT),
         .sin_addr.s_addr = INADDR_ANY
     };
 }
@@ -139,29 +201,12 @@ char* get_request_file_path(char *buffer) {
 }
 
 void send_response_data(int cfd, bool isCSS) {
-    // printf("FD: %d\n", cfd);
-    // printf("Path: %s\n", path);
-    // printf("%d\n", isCSS);
-
     char buffer[1024];
     memset(buffer, '\0', 1024);
     recv(cfd, buffer, sizeof(buffer) - 1, 0);
 
-    // char *buffer = recv_data(cfd);
-    // // memset(buffer, '\0', strlen(buffer) + 1);
-    // printf("%s\n", buffer);
-    // char *path = get_request_file_path(buffer);
-    // // memset(path, '\0', strlen(path) + 1);
-    // printf("%s\n", path);
-    // memset(buffer, '\0', strlen(buffer));
-    // char buffer[strlen(buffer_ptr) + 1];
-    // strncpy(buffer, buffer_ptr, sizeof(buffer) - 1);
-    // buffer[sizeof(buffer) - 1] = '\0';
-
     char *path = malloc(sizeof(char) * 64);
-    // printf("1\n");
     char *f = buffer + 5;
-    // printf("1\n");
     int place;
 
     if (buffer[5] == ' ') {
@@ -171,9 +216,6 @@ void send_response_data(int cfd, bool isCSS) {
         strncpy(path, buffer + 5, place - 5);
     }
 
-    // strncpy(buffer, recv_data(cfd), strlen(buffer) - 1);
-    // strncpy(path, , strlen(path) - 1);
-    // memset(path, '\0', strlen(path));
     FILE *fp = fopen(path, "r");
     char http_data[1024];
     int fileLength = fread(http_data, sizeof(char), sizeof(http_data), fp);
@@ -187,9 +229,9 @@ void send_response_data(int cfd, bool isCSS) {
     else strcat(http_response, "\n\r");
 
     strcat(http_response, http_data);
-    size_t bytes = send(cfd, http_response, sizeof(http_response), 0);
+    int bytes = send(cfd, http_response, sizeof(http_response), 0);
     if (bytes == -1) {
-        fprintf(stderr, "ERROR: Failed sending data back to client ...");
+        fprintf(stderr, "ERROR: Failed sending data back to client ...\n");
         exit(1);
     }
 
@@ -201,7 +243,7 @@ void clean_fds(int count, ...) {
     va_list args;
     va_start(args, count);
 
-    for (size_t i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
         close(va_arg(args, int));
     }
     va_end(args);
